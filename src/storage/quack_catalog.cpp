@@ -14,6 +14,9 @@
 #include "duckdb/planner/operator/logical_insert.hpp"
 #include "duckdb/storage/database_size.hpp"
 #include "duckdb/parser/tableref/table_function_ref.hpp"
+#include "duckdb/function/replacement_scan.hpp"
+#include "duckdb/main/client_context.hpp"
+#include "duckdb/main/config.hpp"
 #include "duckdb/parser/expression/constant_expression.hpp"
 #include "duckdb/parser/expression/function_expression.hpp"
 
@@ -245,6 +248,25 @@ bool QuackCatalog::SystemHoldsTable(ClientContext &context, const string &name) 
 	for (auto schema : {DEFAULT_SCHEMA, "pg_catalog"}) {
 		if (system.GetEntry(context, CatalogType::TABLE_ENTRY, Identifier(schema), Identifier(name),
 		                    OnEntryNotFound::RETURN_NULL)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool QuackCatalog::ReplacementHoldsTable(ClientContext &context, const string &name) {
+	if (!context.config.use_replacement_scans) {
+		return false;
+	}
+	// as the binder asks them once every catalog has missed (Binder::BindWithReplacementScan)
+	ReplacementScanInput input {QualifiedName(Identifier(name))};
+	for (const auto &scan : context.config.replacement_scans) {
+		if (scan->function(context, input, scan->data.get())) {
+			return true;
+		}
+	}
+	for (const auto &scan : DBConfig::GetConfig(context).replacement_scans.Snapshot()) {
+		if (scan->function(context, input, scan->data.get())) {
 			return true;
 		}
 	}

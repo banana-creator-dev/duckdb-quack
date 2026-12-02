@@ -1,3 +1,5 @@
+#include "duckdb/catalog/catalog_search_path.hpp"
+#include "duckdb/main/client_data.hpp"
 #include "storage/quack_catalog.hpp"
 #include "storage/quack_schema.hpp"
 #include "storage/quack_table.hpp"
@@ -161,7 +163,19 @@ optional_ptr<CatalogEntry> QuackSchemaCatalogEntry::LookupEntry(CatalogTransacti
 		// created on the server after the catalog was loaded? look again in a fresh one
 		auto &context = transaction.GetContext();
 		auto &quack_catalog = ParentCatalog().Cast<QuackCatalog>();
-		if (QuackCatalog::SystemHoldsTable(context, entry_name) || !quack_catalog.ReloadOnMiss(context)) {
+		if (QuackCatalog::SystemHoldsTable(context, entry_name)) {
+			return nullptr;
+		}
+		// only a name written without its schema may be a replacement scan's, and such a name is looked for
+		// in the schemas of the search path: a miss in any other schema is a miss of a qualified name
+		auto schema_path = GetSchemaPath();
+		if (schema_path.size() == 1 &&
+		    ClientData::Get(context).catalog_search_path->SchemaInSearchPath(
+		        context, Identifier(ParentCatalog().GetName()), schema_path[0]) &&
+		    QuackCatalog::ReplacementHoldsTable(context, entry_name)) {
+			return nullptr;
+		}
+		if (!quack_catalog.ReloadOnMiss(context)) {
 			return nullptr;
 		}
 		auto fresh = quack_catalog.FindSchema(context, GetSchemaPath());

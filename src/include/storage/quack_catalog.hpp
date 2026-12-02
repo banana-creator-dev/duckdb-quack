@@ -111,6 +111,9 @@ public:
 	//! Whether the system catalog holds a table or view named "name" where an unqualified name falls back to
 	//! (pg_attribute, duckdb_settings...): the miss in the default catalog that comes first is no new table
 	static bool SystemHoldsTable(ClientContext &context, const string &name);
+	//! Whether a replacement scan takes the unqualified "name" (a dataframe or relation of the Python client, a
+	//! file path): the binder looks for it as a table of the default schema first, and that miss is no new table
+	static bool ReplacementHoldsTable(ClientContext &context, const string &name);
 	//! Give "entry" the oid an entry of its kind, schema path and name got before, or remember its own. A reload
 	//! builds every entry again, and DuckDB hands each new one a fresh oid: a client that read an oid in one
 	//! statement (SQLAlchemy's reflection, pg_attribute.attrelid) would not find it in the next
